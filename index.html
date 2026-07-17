@@ -1,0 +1,1115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ferdaus Shop - হাই কোয়ালিটি </title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+    
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import { getFirestore, collection, getDocs, doc, getDoc, updateDoc, increment, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+        import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyBasUkkxHhVeW6YmBxo4gSnaSAyzwTCnQk",
+            authDomain: "ferdaus-shop-f1a7c.firebaseapp.com",
+            databaseURL: "https://ferdaus-shop-f1a7c-default-rtdb.firebaseio.com",
+            projectId: "ferdaus-shop-f1a7c",
+            storageBucket: "ferdaus-shop-f1a7c.firebasestorage.app",
+            messagingSenderId: "562657367212",
+            appId: "1:562657367212:web:05fa1230058289873bbb09",
+            measurementId: "G-VJ5VHR81YB"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+
+        // ============================================
+        // GLOBAL STATE
+        // ============================================
+        let allFiles = [];
+        let currentFileId = null;
+        let currentUser = null;
+
+        // DOM refs
+        const homeView = document.getElementById('home-view');
+        const detailsView = document.getElementById('details-view');
+        const historyView = document.getElementById('history-view');
+        const filesGrid = document.getElementById('files-grid');
+        const historyList = document.getElementById('history-list');
+        const emptyHistory = document.getElementById('empty-history');
+        const userDisplayName = document.getElementById('user-display-name');
+        const authModal = document.getElementById('auth-modal');
+        const loginBtn = document.getElementById('login-btn');
+        const logoutBtn = document.getElementById('logout-btn');
+        const loginEmail = document.getElementById('login-email');
+        const loginPassword = document.getElementById('login-password');
+        const registerName = document.getElementById('register-name');
+        const registerEmail = document.getElementById('register-email');
+        const registerPassword = document.getElementById('register-password');
+        const registerPhone = document.getElementById('register-phone');
+        const toast = document.getElementById('toast');
+        const toastMessage = document.getElementById('toast-message');
+
+        // ============================================
+        // AUTHENTICATION
+        // ============================================
+        let userId = localStorage.getItem('ferdausUserId');
+        if (!userId) {
+            userId = 'user_' + Math.random().toString(36).substr(2, 9);
+            localStorage.setItem('ferdausUserId', userId);
+        }
+
+        setTimeout(() => {
+            const savedUser = localStorage.getItem('ferdausUserData');
+            if (savedUser) {
+                try {
+                    const userData = JSON.parse(savedUser);
+                    currentUser = userData;
+                    userDisplayName.textContent = userData.name || 'User';
+                    loginBtn.classList.add('hidden');
+                    logoutBtn.classList.remove('hidden');
+                } catch (e) {}
+            } else {
+                authModal.classList.remove('hidden');
+            }
+        }, 500);
+
+        // Login handler
+        document.getElementById('auth-login-btn')?.addEventListener('click', () => {
+            const email = loginEmail.value.trim();
+            const password = loginPassword.value.trim();
+            
+            if (!email || !password) {
+                showToast('Please fill in all fields');
+                return;
+            }
+
+            const userData = {
+                id: userId,
+                name: email.split('@')[0],
+                email: email,
+                phone: '',
+                registeredAt: Date.now()
+            };
+            
+            localStorage.setItem('ferdausUserData', JSON.stringify(userData));
+            currentUser = userData;
+            userDisplayName.textContent = userData.name;
+            loginBtn.classList.add('hidden');
+            logoutBtn.classList.remove('hidden');
+            authModal.classList.add('hidden');
+            showToast('Welcome back! 🎉');
+            loadData();
+        });
+
+        // Register handler
+        document.getElementById('auth-register-btn')?.addEventListener('click', () => {
+            const name = registerName.value.trim();
+            const email = registerEmail.value.trim();
+            const password = registerPassword.value.trim();
+            const phone = registerPhone.value.trim();
+
+            if (!name || !email || !password) {
+                showToast('Please fill in all fields');
+                return;
+            }
+
+            const userData = {
+                id: userId,
+                name: name,
+                email: email,
+                phone: phone || '',
+                registeredAt: Date.now()
+            };
+            
+            localStorage.setItem('ferdausUserData', JSON.stringify(userData));
+            currentUser = userData;
+            userDisplayName.textContent = userData.name;
+            loginBtn.classList.add('hidden');
+            logoutBtn.classList.remove('hidden');
+            authModal.classList.add('hidden');
+            showToast('Registration successful! 🎉');
+            loadData();
+        });
+
+        // Logout
+        logoutBtn.addEventListener('click', () => {
+            localStorage.removeItem('ferdausUserData');
+            currentUser = null;
+            userDisplayName.textContent = 'Guest';
+            loginBtn.classList.remove('hidden');
+            logoutBtn.classList.add('hidden');
+            showToast('Logged out successfully');
+            loadData();
+        });
+
+        // ============================================
+        // TOAST NOTIFICATION
+        // ============================================
+        function showToast(msg, type = 'info') {
+            toastMessage.textContent = msg;
+            toast.className = `fixed top-6 left-1/2 transform -translate-x-1/2 z-[70] transition-all duration-300 px-6 py-3 rounded-full shadow-2xl flex items-center gap-3 text-sm font-medium`;
+            
+            if (type === 'success') {
+                toast.classList.add('bg-green-600', 'text-white');
+            } else if (type === 'error') {
+                toast.classList.add('bg-red-600', 'text-white');
+            } else {
+                toast.classList.add('bg-gray-800', 'text-white');
+            }
+            
+            toast.classList.remove('-translate-y-24', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+            
+            setTimeout(() => {
+                toast.classList.add('-translate-y-24', 'opacity-0');
+                toast.classList.remove('translate-y-0', 'opacity-100');
+            }, 3000);
+        }
+
+        // ============================================
+        // PAYMENT SYSTEM (bKash/Nagad)
+        // ============================================
+        function openPaymentModal(file) {
+            const modal = document.getElementById('payment-modal');
+            const fileTitle = document.getElementById('payment-file-title');
+            const amountDisplay = document.getElementById('payment-amount');
+            
+            fileTitle.textContent = file.title;
+            const price = file.price || 50;
+            amountDisplay.textContent = price + ' TK';
+            
+            // Load payment numbers from localStorage (added by admin)
+            loadPaymentNumbersForModal();
+            
+            // Reset selection
+            document.querySelectorAll('.payment-option').forEach(opt => {
+                opt.classList.remove('border-indigo-500', 'bg-indigo-50');
+                opt.classList.add('border-gray-200');
+            });
+            document.querySelectorAll('.payment-number-item').forEach(el => {
+                el.classList.remove('border-indigo-500', 'bg-indigo-50');
+                el.classList.add('border-gray-200');
+            });
+            
+            modal.classList.remove('hidden');
+            modal.dataset.fileId = file.id;
+        }
+
+        function loadPaymentNumbersForModal() {
+            const numbers = JSON.parse(localStorage.getItem('paymentNumbers') || '[]');
+            const container = document.getElementById('payment-numbers-container');
+            container.innerHTML = '';
+            
+            if (numbers.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-4 text-gray-500 text-sm">
+                        <i class="fas fa-info-circle"></i> No payment numbers added yet. Contact admin.
+                    </div>
+                `;
+                return;
+            }
+            
+            // Group by method
+            const bkashNumbers = numbers.filter(n => n.method === 'bkash');
+            const nagadNumbers = numbers.filter(n => n.method === 'nagad');
+            
+            let html = '';
+            
+            // bKash numbers
+            if (bkashNumbers.length > 0) {
+                html += `<p class="text-xs font-bold text-pink-600 dark:text-pink-400 mt-2 mb-1">bKash</p>`;
+                bkashNumbers.forEach((item, index) => {
+                    html += `
+                        <div class="payment-number-item border-2 border-gray-200 rounded-xl p-3 mb-2 cursor-pointer hover:border-pink-400 transition-all flex justify-between items-center" onclick="selectPaymentNumber(this, '${item.number}', '${item.accountName}', 'bkash')">
+                            <div>
+                                <span class="font-bold text-gray-800 dark:text-white">${item.number}</span>
+                                <span class="text-xs text-gray-500 ml-2">${item.accountName}</span>
+                            </div>
+                            <button onclick="event.stopPropagation(); copyToClipboard('${item.number}')" class="text-indigo-500 hover:text-indigo-700 text-sm">
+                                <i class="fas fa-copy"></i>
+                            </button>
+                        </div>
+                    `;
+                });
+            }
+            
+            // Nagad numbers
+            if (nagadNumbers.length > 0) {
+                html += `<p class="text-xs font-bold text-orange-600 dark:text-orange-400 mt-3 mb-1">Nagad</p>`;
+                nagadNumbers.forEach((item, index) => {
+                    html += `
+                        <div class="payment-number-item border-2 border-gray-200 rounded-xl p-3 mb-2 cursor-pointer hover:border-orange-400 transition-all flex justify-between items-center" onclick="selectPaymentNumber(this, '${item.number}', '${item.accountName}', 'nagad')">
+                            <div>
+                                <span class="font-bold text-gray-800 dark:text-white">${item.number}</span>
+                                <span class="text-xs text-gray-500 ml-2">${item.accountName}</span>
+                            </div>
+                            <button onclick="event.stopPropagation(); copyToClipboard('${item.number}')" class="text-indigo-500 hover:text-indigo-700 text-sm">
+                                <i class="fas fa-copy"></i>
+                            </button>
+                        </div>
+                    `;
+                });
+            }
+            
+            container.innerHTML = html;
+        }
+
+        // Select payment number
+        let selectedPaymentNumber = null;
+        let selectedPaymentMethod = null;
+
+        window.selectPaymentNumber = function(el, number, accountName, method) {
+            document.querySelectorAll('.payment-number-item').forEach(item => {
+                item.classList.remove('border-indigo-500', 'bg-indigo-50');
+                item.classList.add('border-gray-200');
+            });
+            el.classList.add('border-indigo-500', 'bg-indigo-50');
+            el.classList.remove('border-gray-200');
+            
+            selectedPaymentNumber = number;
+            selectedPaymentMethod = method;
+            document.getElementById('selected-number-display').textContent = number + ' (' + accountName + ')';
+            document.getElementById('selected-method-label').textContent = method === 'bkash' ? 'bKash' : 'Nagad';
+        };
+
+        // Copy to clipboard
+        window.copyToClipboard = function(text) {
+            navigator.clipboard.writeText(text).then(() => {
+                showToast('Copied to clipboard!', 'success');
+            }).catch(() => {
+                const input = document.createElement('input');
+                input.value = text;
+                document.body.appendChild(input);
+                input.select();
+                document.execCommand('copy');
+                document.body.removeChild(input);
+                showToast('Copied to clipboard!', 'success');
+            });
+        };
+
+        // Close payment modal
+        document.getElementById('close-payment-modal')?.addEventListener('click', () => {
+            document.getElementById('payment-modal').classList.add('hidden');
+        });
+
+        // Confirm payment
+        document.getElementById('confirm-payment-btn')?.addEventListener('click', async function() {
+            const modal = document.getElementById('payment-modal');
+            const fileId = modal.dataset.fileId;
+            const file = allFiles.find(f => f.id === fileId);
+            
+            if (!file) return showToast('File not found', 'error');
+            
+            if (!selectedPaymentNumber) {
+                showToast('Please select a payment number', 'error');
+                return;
+            }
+            
+            const trxId = document.getElementById('payment-trx-id').value.trim();
+            
+            if (!trxId) {
+                showToast('Please enter the transaction ID', 'error');
+                return;
+            }
+            
+            this.disabled = true;
+            this.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing...';
+            
+            await new Promise(r => setTimeout(r, 2000));
+            
+            const count = parseInt(localStorage.getItem(`paymentCount_${fileId}`)) || 0;
+            const req = parseInt(file.requiredAds) || 1;
+            const newCount = count + 1;
+            localStorage.setItem(`paymentCount_${fileId}`, newCount);
+            
+            const history = JSON.parse(localStorage.getItem('paymentHistory') || '[]');
+            history.push({
+                fileId: fileId,
+                fileTitle: file.title,
+                method: selectedPaymentMethod,
+                number: selectedPaymentNumber,
+                trxId: trxId,
+                amount: file.price || 50,
+                date: Date.now(),
+                user: currentUser ? currentUser.name : 'Guest'
+            });
+            localStorage.setItem('paymentHistory', JSON.stringify(history));
+            
+            if (newCount >= req) {
+                showToast('Payment confirmed! File unlocked successfully 🎉', 'success');
+                try {
+                    const fileRef = doc(db, "files", fileId);
+                    await updateDoc(fileRef, { downloads: increment(1) });
+                } catch(e) { console.error(e); }
+                
+                const updatedFile = allFiles.find(f => f.id === fileId);
+                if (updatedFile) updatedFile.downloads = (updatedFile.downloads || 0) + 1;
+                saveToHistory(fileId);
+                updateDetailButtonState(file);
+                renderFiles();
+                renderHistory();
+            } else {
+                showToast(`Payment confirmed! ${req - newCount} more payment(s) needed to unlock`, 'success');
+            }
+            
+            this.disabled = false;
+            this.innerHTML = '<i class="fas fa-check"></i> Confirm Payment';
+            modal.classList.add('hidden');
+            
+            document.getElementById('payment-trx-id').value = '';
+            selectedPaymentNumber = null;
+            selectedPaymentMethod = null;
+            document.getElementById('selected-number-display').textContent = 'None';
+        });
+
+        // ============================================
+        // DATA LOADING
+        // ============================================
+        async function loadData() {
+            try {
+                const s = await getDoc(doc(db, "settings", "general"));
+                if (s.exists()) {
+                    const data = s.data();
+                    if (data.appTitle) {
+                        document.title = data.appTitle;
+                        document.querySelectorAll('.app-title').forEach(el => el.textContent = data.appTitle);
+                    }
+                }
+                
+                const q = query(collection(db, "files"), orderBy("createdAt", "desc"));
+                const snaps = await getDocs(q);
+                allFiles = [];
+                snaps.forEach(d => {
+                    const data = d.data();
+                    allFiles.push({
+                        id: d.id,
+                        downloads: data.downloads || 0,
+                        reviews: data.reviews || [],
+                        price: data.price || 50,
+                        ...data
+                    });
+                });
+                renderFiles();
+                renderHistory();
+            } catch(e) {
+                console.error("Error loading data:", e);
+                showToast('Failed to load data. Please refresh.', 'error');
+            }
+        }
+
+        // ============================================
+        // RENDER HOME GRID
+        // ============================================
+        function renderFiles() {
+            const term = document.getElementById('searchInput').value.toLowerCase();
+            const filtered = allFiles.filter(f => (f.title || '').toLowerCase().includes(term));
+            
+            filesGrid.innerHTML = '';
+            
+            if (filtered.length === 0) {
+                filesGrid.innerHTML = `
+                    <div class="col-span-full text-center py-16 text-gray-500">
+                        <i class="fas fa-search text-4xl mb-4 text-gray-300"></i>
+                        <p class="text-lg font-medium">No files found</p>
+                        <p class="text-sm">Try adjusting your search</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            filtered.forEach(file => {
+                const isUnlocked = checkIfUnlocked(file.id, file.requiredAds || 1);
+                const card = document.createElement('div');
+                card.className = 'bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden flex flex-col hover:shadow-xl transition-all duration-300';
+                
+                card.innerHTML = `
+                    <div class="relative w-full aspect-video bg-gray-100 dark:bg-gray-700 cursor-pointer overflow-hidden group" onclick="window.openDetails('${file.id}')">
+                        <img src="${file.thumbnailUrl}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" alt="Thumbnail">
+                        <div class="absolute bottom-2 right-2 bg-black/60 backdrop-blur-sm text-white text-[10px] px-2 py-1 rounded-md font-medium flex items-center gap-1 shadow">
+                            <i class="fas fa-download"></i> ${formatNumber(file.downloads)}
+                        </div>
+                        ${!isUnlocked ? `
+                            <div class="absolute top-2 left-2 bg-red-500/80 text-white text-[10px] px-2 py-1 rounded-md font-medium flex items-center gap-1">
+                                <i class="fas fa-lock"></i> ${file.price || 50} TK
+                            </div>
+                        ` : `
+                            <div class="absolute top-2 left-2 bg-green-500/80 text-white text-[10px] px-2 py-1 rounded-md font-medium flex items-center gap-1">
+                                <i class="fas fa-unlock"></i> Unlocked
+                            </div>
+                        `}
+                    </div>
+                    <div class="p-3 md:p-4 flex flex-col flex-1">
+                        <h3 class="font-bold text-sm md:text-base text-gray-800 dark:text-white line-clamp-1 cursor-pointer mb-1" onclick="window.openDetails('${file.id}')">${file.title}</h3>
+                        <p class="text-[11px] md:text-xs text-gray-500 dark:text-gray-400 mb-2 line-clamp-2 flex-1">${file.description}</p>
+                        <div class="flex items-center justify-between">
+                            <span class="text-indigo-600 dark:text-indigo-400 font-bold text-sm">${file.price || 50} TK</span>
+                            <button onclick="window.openDetails('${file.id}')" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold text-sm transition-all active:scale-95 flex items-center gap-1">
+                                <i class="fas fa-${isUnlocked ? 'download' : 'lock'} text-xs"></i>
+                                ${isUnlocked ? 'Download' : 'Unlock'}
+                            </button>
+                        </div>
+                    </div>
+                `;
+                filesGrid.appendChild(card);
+            });
+        }
+
+        function checkIfUnlocked(fileId, required) {
+            const count = parseInt(localStorage.getItem(`paymentCount_${fileId}`)) || 0;
+            return count >= required;
+        }
+
+        function formatNumber(num) {
+            if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M+';
+            if (num >= 1000) return (num / 1000).toFixed(1) + 'K+';
+            return num || 0;
+        }
+
+        // ============================================
+        // DETAILS PAGE
+        // ============================================
+        window.openDetails = (id) => {
+            currentFileId = id;
+            const file = allFiles.find(f => f.id === id);
+            if (!file) return;
+            
+            const isUnlocked = checkIfUnlocked(file.id, file.requiredAds || 1);
+            
+            document.getElementById('detail-title').textContent = file.title;
+            document.getElementById('detail-header-title').textContent = file.title;
+            document.getElementById('detail-icon').src = file.thumbnailUrl;
+            document.getElementById('detail-small-icon').src = file.thumbnailUrl;
+            document.getElementById('detail-desc').textContent = file.description || 'No description available.';
+            document.getElementById('detail-downloads').textContent = formatNumber(file.downloads);
+            document.getElementById('detail-price').textContent = (file.price || 50) + ' TK';
+            
+            const scContainer = document.getElementById('detail-screenshots');
+            scContainer.innerHTML = '';
+            const images = file.screenshots && file.screenshots.length > 0 ? file.screenshots : [file.thumbnailUrl];
+            
+            images.forEach(imgUrl => {
+                scContainer.innerHTML += `
+                    <div class="snap-center shrink-0 cursor-pointer" onclick="window.openImageViewer('${imgUrl}')">
+                        <img src="${imgUrl}" class="h-64 md:h-80 aspect-[9/16] rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm object-cover hover:shadow-md transition-shadow">
+                    </div>
+                `;
+            });
+            
+            renderReviews(file);
+            updateDetailButtonState(file, isUnlocked);
+            
+            detailsView.classList.remove('hidden');
+            detailsView.classList.add('flex');
+            detailsView.querySelector('.flex-1').scrollTop = 0;
+        };
+
+        window.closeDetails = () => {
+            currentFileId = null;
+            detailsView.classList.add('hidden');
+            detailsView.classList.remove('flex');
+        };
+
+        window.openImageViewer = (src) => {
+            const viewer = document.getElementById('image-viewer');
+            document.getElementById('image-viewer-img').src = src;
+            viewer.classList.remove('hidden');
+            viewer.classList.add('flex');
+        };
+
+        window.closeImageViewer = () => {
+            document.getElementById('image-viewer').classList.add('hidden');
+            document.getElementById('image-viewer').classList.remove('flex');
+        };
+
+        function updateDetailButtonState(file, isUnlocked) {
+            const actionContainer = document.getElementById('detail-actions');
+            
+            if (isUnlocked) {
+                saveToHistory(file.id);
+                actionContainer.innerHTML = `
+                    <a href="${file.downloadUrl}" target="_blank" class="flex-1 py-3.5 bg-green-600 hover:bg-green-700 text-white text-center rounded-xl font-bold shadow-lg transition-colors flex items-center justify-center gap-2">
+                        <i class="fas fa-download"></i> ${file.btnName1 || 'Download Now'}
+                    </a>
+                    ${file.downloadUrl2 ? `<a href="${file.downloadUrl2}" target="_blank" class="flex-1 py-3.5 bg-teal-600 hover:bg-teal-700 text-white text-center rounded-xl font-bold shadow-lg transition-colors flex items-center justify-center gap-2"><i class="fas fa-link"></i> ${file.btnName2 || 'Link 2'}</a>` : ''}
+                `;
+            } else {
+                actionContainer.innerHTML = `
+                    <button onclick="window.openPaymentModal('${file.id}')" class="w-full py-3.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white rounded-xl font-bold shadow-lg transition-all flex items-center justify-center gap-2">
+                        <i class="fas fa-lock"></i> 
+                        <span>Unlock with ${file.price || 50} TK</span>
+                    </button>
+                `;
+            }
+        }
+
+        window.openPaymentModal = (fileId) => {
+            const file = allFiles.find(f => f.id === fileId);
+            if (file) openPaymentModal(file);
+        };
+
+        // ============================================
+        // REVIEWS
+        // ============================================
+        function renderReviews(file) {
+            const list = document.getElementById('reviews-list');
+            const avgLabel = document.getElementById('detail-rating-avg');
+            list.innerHTML = '';
+            
+            const reviews = file.reviews || [];
+            
+            if (reviews.length === 0) {
+                avgLabel.textContent = "0.0";
+                list.innerHTML = `
+                    <div class="text-center text-gray-400 dark:text-gray-500 py-4">
+                        <i class="fas fa-comment-slash text-3xl mb-2"></i>
+                        <p>No reviews yet. Be the first to review!</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            const sum = reviews.reduce((a, b) => a + b.rating, 0);
+            avgLabel.textContent = (sum / reviews.length).toFixed(1);
+            
+            const sortedReviews = [...reviews].sort((a,b) => b.timestamp - a.timestamp);
+            
+            sortedReviews.forEach(rev => {
+                const item = document.createElement('div');
+                item.className = 'bg-white dark:bg-gray-800 p-4 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm';
+                const date = new Date(rev.timestamp).toLocaleDateString();
+                const isOwner = rev.userId === userId;
+                
+                item.innerHTML = `
+                    <div class="flex justify-between items-start mb-2">
+                        <div class="flex items-center gap-2">
+                            <div class="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-xs uppercase">
+                                ${(rev.user || 'U').charAt(0)}
+                            </div>
+                            <div>
+                                <h5 class="text-sm font-bold text-gray-800 dark:text-white">${rev.user} ${isOwner ? '<span class="text-[10px] bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 px-1.5 rounded ml-1">You</span>' : ''}</h5>
+                                <div class="text-[10px] text-gray-400 dark:text-gray-500">${date}</div>
+                            </div>
+                        </div>
+                        <div class="text-xs tracking-wider">${getStarsHTML(rev.rating)}</div>
+                    </div>
+                    <p class="text-gray-600 dark:text-gray-300 text-sm mt-2">${rev.text}</p>
+                `;
+                list.appendChild(item);
+            });
+        }
+
+        function getStarsHTML(rating) {
+            let stars = '';
+            for(let i=1; i<=5; i++) {
+                if(i <= rating) stars += '<i class="fas fa-star text-yellow-400"></i>';
+                else stars += '<i class="fas fa-star text-gray-300 dark:text-gray-600"></i>';
+            }
+            return stars;
+        }
+
+        let userRating = 0;
+        document.querySelectorAll('.star-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                userRating = parseInt(btn.dataset.val);
+                document.querySelectorAll('.star-btn').forEach(b => {
+                    const val = parseInt(b.dataset.val);
+                    if(val <= userRating) {
+                        b.classList.remove('text-gray-300', 'dark:text-gray-600');
+                        b.classList.add('text-yellow-400');
+                    } else {
+                        b.classList.add('text-gray-300', 'dark:text-gray-600');
+                        b.classList.remove('text-yellow-400');
+                    }
+                });
+            });
+        });
+
+        document.getElementById('submit-review-btn')?.addEventListener('click', async () => {
+            if (userRating === 0) return showToast('Please select a star rating', 'error');
+            const text = document.getElementById('review-text').value.trim();
+            if (!text) return showToast('Please write a review', 'error');
+            
+            const file = allFiles.find(f => f.id === currentFileId);
+            if (!file) return;
+            
+            const updatedReviews = [...(file.reviews || [])];
+            const existingIdx = updatedReviews.findIndex(r => r.userId === userId);
+            const newReview = {
+                userId: userId,
+                user: currentUser ? currentUser.name : 'Guest',
+                rating: userRating,
+                text: text,
+                timestamp: Date.now()
+            };
+            
+            if (existingIdx >= 0) {
+                updatedReviews[existingIdx] = newReview;
+            } else {
+                updatedReviews.push(newReview);
+            }
+            
+            file.reviews = updatedReviews;
+            renderReviews(file);
+            window.cancelEditReview();
+            showToast('Review saved successfully!', 'success');
+            
+            try {
+                const fileRef = doc(db, "files", currentFileId);
+                await updateDoc(fileRef, { reviews: updatedReviews });
+            } catch (error) {
+                console.error("Error saving review:", error);
+            }
+        });
+
+        window.cancelEditReview = () => {
+            userRating = 0;
+            document.querySelectorAll('.star-btn').forEach(b => {
+                b.classList.add('text-gray-300', 'dark:text-gray-600');
+                b.classList.remove('text-yellow-400');
+            });
+            document.getElementById('review-text').value = '';
+            document.getElementById('submit-review-btn').textContent = 'Submit Review';
+            document.getElementById('cancel-edit-btn').classList.add('hidden');
+        };
+
+        // ============================================
+        // HISTORY
+        // ============================================
+        function saveToHistory(fileId) {
+            let history = JSON.parse(localStorage.getItem('downloadHistory') || '[]');
+            if (!history.includes(fileId)) {
+                history.push(fileId);
+                localStorage.setItem('downloadHistory', JSON.stringify(history));
+            }
+        }
+
+        function renderHistory() {
+            historyList.innerHTML = '';
+            let historyIds = JSON.parse(localStorage.getItem('downloadHistory') || '[]');
+            
+            historyIds = historyIds.filter(id => {
+                const file = allFiles.find(f => f.id === id);
+                if (!file) return false;
+                return checkIfUnlocked(id, file.requiredAds || 1);
+            });
+            
+            if (historyIds.length === 0) {
+                emptyHistory.classList.remove('hidden');
+                return;
+            }
+            
+            emptyHistory.classList.add('hidden');
+            
+            historyIds.forEach(id => {
+                const file = allFiles.find(f => f.id === id);
+                if (file) {
+                    const item = document.createElement('div');
+                    item.className = 'bg-white dark:bg-gray-800 p-4 rounded-2xl shadow-sm border border-transparent dark:border-gray-700 flex items-center gap-4 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors';
+                    item.onclick = () => window.openDetails(file.id);
+                    
+                    item.innerHTML = `
+                        <img src="${file.thumbnailUrl}" class="w-16 h-16 rounded-xl object-cover shadow-sm bg-gray-100 dark:bg-gray-700">
+                        <div class="flex-1">
+                            <h3 class="font-bold text-gray-800 dark:text-white line-clamp-1">${file.title}</h3>
+                            <p class="text-xs text-green-600 dark:text-green-400 font-semibold mt-1"><i class="fas fa-check-circle"></i> Unlocked</p>
+                        </div>
+                        <button class="bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 w-10 h-10 rounded-full flex items-center justify-center">
+                            <i class="fas fa-chevron-right"></i>
+                        </button>
+                    `;
+                    historyList.appendChild(item);
+                }
+            });
+        }
+
+        // ============================================
+        // SEARCH
+        // ============================================
+        document.getElementById('searchInput')?.addEventListener('input', renderFiles);
+
+        // ============================================
+        // TAB SWITCHING
+        // ============================================
+        window.switchTab = (tab) => {
+            const navHome = document.getElementById('nav-home');
+            const navHistory = document.getElementById('nav-history');
+            
+            if (tab === 'home') {
+                homeView.classList.remove('hidden');
+                historyView.classList.add('hidden');
+                navHome.className = 'nav-btn flex flex-col items-center justify-center w-full h-full text-indigo-600 dark:text-indigo-400';
+                navHistory.className = 'nav-btn flex flex-col items-center justify-center w-full h-full text-gray-400 dark:text-gray-500 hover:text-indigo-500 dark:hover:text-indigo-400 transition-colors';
+            } else if (tab === 'history') {
+                homeView.classList.add('hidden');
+                historyView.classList.remove('hidden');
+                navHistory.className = 'nav-btn flex flex-col items-center justify-center w-full h-full text-indigo-600 dark:text-indigo-400';
+                navHome.className = 'nav-btn flex flex-col items-center justify-center w-full h-full text-gray-400 dark:text-gray-500 hover:text-indigo-500 dark:hover:text-indigo-400 transition-colors';
+                renderHistory();
+            }
+        };
+
+        // ============================================
+        // ADMIN SUPPORT - Telegram
+        // ============================================
+        window.openAdminSupport = () => {
+            window.open('https://t.me/ferdaus_islam_11', '_blank');
+        };
+
+        // ============================================
+        // INIT
+        // ============================================
+        loadData();
+
+        window.checkIfUnlocked = checkIfUnlocked;
+        window.openDetails = openDetails;
+        window.closeDetails = closeDetails;
+        window.openImageViewer = openImageViewer;
+        window.closeImageViewer = closeImageViewer;
+        window.openPaymentModal = openPaymentModal;
+        window.cancelEditReview = cancelEditReview;
+        window.switchTab = switchTab;
+        window.openAdminSupport = openAdminSupport;
+        window.selectPaymentNumber = selectPaymentNumber;
+        window.copyToClipboard = copyToClipboard;
+
+        console.log('🛒 Ferdaus Shop loaded successfully!');
+    </script>
+
+    <style>
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .star-btn { transition: transform 0.1s, color 0.2s; }
+        .star-btn:active { transform: scale(0.8); }
+        
+        @keyframes shimmer {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+        .skeleton-box {
+            position: relative;
+            overflow: hidden;
+            background-color: #e5e7eb;
+        }
+        .dark .skeleton-box {
+            background-color: #374151;
+        }
+        .skeleton-box::after {
+            content: '';
+            position: absolute;
+            top: 0; right: 0; bottom: 0; left: 0;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+            transform: translateX(-100%);
+            animation: shimmer 1.5s infinite;
+        }
+        .dark .skeleton-box::after {
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.05), transparent);
+        }
+        
+        .payment-option {
+            transition: all 0.3s ease;
+        }
+        .payment-option:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        .payment-number-item {
+            transition: all 0.3s ease;
+        }
+        .payment-number-item:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+        .support-pulse {
+            animation: pulse 2s infinite;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 font-sans text-gray-800 dark:text-gray-200 pb-20 transition-colors duration-300">
+
+    <!-- ========== AUTH MODAL ========== -->
+    <div id="auth-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[100] p-4">
+        <div class="bg-white dark:bg-gray-800 rounded-3xl shadow-2xl max-w-md w-full p-6 md:p-8 relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500"></div>
+            
+            <div class="text-center mb-6">
+                <div class="w-20 h-20 bg-indigo-100 dark:bg-indigo-900/50 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <i class="fas fa-store text-3xl text-indigo-600 dark:text-indigo-400"></i>
+                </div>
+                <h2 class="text-2xl font-bold text-gray-800 dark:text-white">Welcome to Ferdaus Shop</h2>
+                <p class="text-gray-500 dark:text-gray-400 text-sm mt-1">Login or Register to continue</p>
+            </div>
+            
+            <div class="space-y-4" id="login-tab">
+                <div>
+                    <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Email</label>
+                    <input type="email" id="login-email" placeholder="your@email.com" class="w-full mt-1 px-4 py-3 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+                </div>
+                <div>
+                    <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Password</label>
+                    <input type="password" id="login-password" placeholder="••••••••" class="w-full mt-1 px-4 py-3 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+                </div>
+                <button id="auth-login-btn" class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl transition-all">
+                    <i class="fas fa-sign-in-alt mr-2"></i> Login
+                </button>
+                <p class="text-center text-sm text-gray-500 dark:text-gray-400">
+                    Don't have account? <button onclick="document.getElementById('login-tab').classList.add('hidden'); document.getElementById('register-tab').classList.remove('hidden');" class="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">Register</button>
+                </p>
+            </div>
+            
+            <div class="space-y-4 hidden" id="register-tab">
+                <div>
+                    <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Full Name</label>
+                    <input type="text" id="register-name" placeholder="John Doe" class="w-full mt-1 px-4 py-3 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+                </div>
+                <div>
+                    <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Email</label>
+                    <input type="email" id="register-email" placeholder="your@email.com" class="w-full mt-1 px-4 py-3 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+                </div>
+                <div>
+                    <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Password</label>
+                    <input type="password" id="register-password" placeholder="••••••••" class="w-full mt-1 px-4 py-3 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+                </div>
+                <div>
+                    <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Phone (Optional)</label>
+                    <input type="tel" id="register-phone" placeholder="+880 1XXX XXXXXX" class="w-full mt-1 px-4 py-3 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+                </div>
+                <button id="auth-register-btn" class="w-full py-3 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold rounded-xl transition-all">
+                    <i class="fas fa-user-plus mr-2"></i> Create Account
+                </button>
+                <p class="text-center text-sm text-gray-500 dark:text-gray-400">
+                    Already have account? <button onclick="document.getElementById('register-tab').classList.add('hidden'); document.getElementById('login-tab').classList.remove('hidden');" class="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">Login</button>
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== MAIN VIEW ========== -->
+    <div id="home-view" class="container mx-auto p-4 max-w-7xl">
+        <!-- Header -->
+        <header class="bg-gradient-to-br from-indigo-600 to-purple-700 text-white p-6 rounded-2xl shadow-xl mb-6 relative overflow-hidden">
+            <div class="absolute top-0 right-0 opacity-10 transform translate-x-10 -translate-y-10">
+                <i class="fas fa-cloud-download-alt text-9xl"></i>
+            </div>
+            <div class="relative z-10 flex justify-between items-center mb-4">
+                <div class="flex items-center gap-2 bg-black/20 px-3 py-1.5 rounded-full text-sm backdrop-blur-sm border border-white/10">
+                    <i class="fas fa-user-circle"></i> <span id="user-display-name">Loading...</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="window.openAdminSupport()" class="bg-yellow-400 hover:bg-yellow-500 text-gray-800 px-3 py-1.5 rounded-full text-sm font-bold flex items-center gap-2 transition-all support-pulse shadow-lg">
+                        <i class="fas fa-headset"></i> Support
+                    </button>
+                    <button id="login-btn" onclick="document.getElementById('auth-modal').classList.remove('hidden')" class="bg-white/20 hover:bg-white/30 text-white px-3 py-1.5 rounded-full text-sm font-semibold backdrop-blur-sm border border-white/10 transition-colors">
+                        <i class="fas fa-sign-in-alt mr-1"></i> Login
+                    </button>
+                    <button id="logout-btn" class="hidden bg-red-500/30 hover:bg-red-500/40 text-white px-3 py-1.5 rounded-full text-sm font-semibold backdrop-blur-sm border border-white/10 transition-colors">
+                        <i class="fas fa-sign-out-alt mr-1"></i> Logout
+                    </button>
+                </div>
+            </div>
+            <h1 class="text-3xl md:text-5xl font-extrabold text-center mb-2 relative z-10 app-title">Ferdaus Shop</h1>
+            <p class="text-center text-indigo-100 mb-6 relative z-10">Pay & Download Premium Files!</p>
+            <div class="relative w-full max-w-md mx-auto z-10">
+                <i class="fas fa-search absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 dark:text-gray-300"></i>
+                <input type="text" id="searchInput" placeholder="Search files..." class="w-full pl-12 pr-4 py-3 rounded-full text-gray-800 dark:text-white bg-white dark:bg-gray-800 shadow-lg outline-none focus:ring-2 focus:ring-indigo-300 dark:focus:ring-indigo-500 transition-all border border-transparent dark:border-gray-700">
+            </div>
+        </header>
+
+        <h2 class="text-xl font-bold mb-4 px-1 text-gray-800 dark:text-gray-100">Available Files</h2>
+        
+        <div id="files-grid" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3 md:gap-6">
+            <!-- Files will be rendered here -->
+        </div>
+    </div>
+
+    <!-- ========== HISTORY VIEW ========== -->
+    <div id="history-view" class="container mx-auto p-4 max-w-7xl hidden">
+        <header class="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-transparent dark:border-gray-700 mb-6 text-center">
+            <h1 class="text-2xl md:text-4xl font-bold text-gray-800 dark:text-white"><i class="fas fa-history text-indigo-500 mr-2"></i> Downloads History</h1>
+            <p class="text-gray-500 dark:text-gray-400 mt-2">Files you have unlocked</p>
+        </header>
+
+        <div id="history-list" class="flex flex-col gap-4"></div>
+        <div id="empty-history" class="hidden text-center py-10">
+            <i class="fas fa-box-open text-6xl text-gray-300 dark:text-gray-600 mb-4"></i>
+            <p class="text-gray-500 dark:text-gray-400 text-lg">No downloads yet.</p>
+        </div>
+    </div>
+
+    <!-- ========== DETAILS PAGE ========== -->
+    <div id="details-view" class="fixed inset-0 bg-white dark:bg-gray-900 z-50 hidden flex-col overflow-hidden">
+        <div class="flex items-center p-4 shadow-sm border-b dark:border-gray-800 bg-white dark:bg-gray-900 relative z-10">
+            <button onclick="window.closeDetails()" class="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 transition-colors">
+                <i class="fas fa-arrow-left text-xl"></i>
+            </button>
+            <div class="ml-4 flex items-center gap-3">
+                <img id="detail-small-icon" src="" class="w-8 h-8 rounded-md object-cover hidden shadow-sm">
+                <h2 id="detail-header-title" class="text-lg font-bold text-gray-800 dark:text-white line-clamp-1">File Details</h2>
+            </div>
+            <button onclick="window.openAdminSupport()" class="ml-auto bg-yellow-400 hover:bg-yellow-500 text-gray-800 px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 transition-all shadow-lg">
+                <i class="fas fa-headset"></i> Help
+            </button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto pb-24 bg-white dark:bg-gray-900">
+            <div class="p-4 md:p-6 flex gap-4 items-start">
+                <img id="detail-icon" src="" class="w-20 h-20 md:w-32 md:h-32 rounded-2xl object-cover shadow-sm border border-gray-100 dark:border-gray-700 flex-shrink-0 bg-gray-100 dark:bg-gray-800">
+                <div class="flex-1 min-w-0 w-full overflow-hidden">
+                    <h1 id="detail-title" class="text-xl md:text-3xl font-bold text-gray-900 dark:text-white mb-1 leading-tight truncate"></h1>
+                    <p class="text-xs md:text-sm text-indigo-600 dark:text-indigo-400 font-bold mb-3 truncate">Ferdaus Shop</p>
+                    
+                    <div class="flex justify-between items-center bg-gray-50 dark:bg-gray-800 rounded-xl p-2 md:p-3 border border-gray-100 dark:border-gray-700 mt-2 w-full">
+                        <div class="flex flex-col items-center justify-center flex-1">
+                            <span class="font-bold text-gray-900 dark:text-white flex items-center gap-1 text-sm md:text-base"><span id="detail-rating-avg">0.0</span> <i class="fas fa-star text-[10px] md:text-xs text-yellow-400"></i></span>
+                            <span class="text-[9px] md:text-[10px] text-gray-500 dark:text-gray-400 uppercase tracking-wide">Reviews</span>
+                        </div>
+                        <div class="w-px h-8 bg-gray-200 dark:bg-gray-700"></div>
+                        <div class="flex flex-col items-center justify-center flex-1">
+                            <span id="detail-downloads" class="font-bold text-gray-900 dark:text-white text-sm md:text-base">0</span>
+                            <span class="text-[9px] md:text-[10px] text-gray-500 dark:text-gray-400 uppercase tracking-wide">Downloads</span>
+                        </div>
+                        <div class="w-px h-8 bg-gray-200 dark:bg-gray-700"></div>
+                        <div class="flex flex-col items-center justify-center flex-1">
+                            <span id="detail-price" class="font-bold text-green-600 dark:text-green-400 text-sm md:text-base">50 TK</span>
+                            <span class="text-[9px] md:text-[10px] text-gray-500 dark:text-gray-400 uppercase tracking-wide">Price</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-2">
+                <div class="px-4 md:px-6 flex justify-between items-end mb-3">
+                    <h3 class="text-lg font-bold text-gray-800 dark:text-white">Screenshots</h3>
+                </div>
+                <div id="detail-screenshots" class="flex overflow-x-auto hide-scrollbar gap-3 px-4 md:px-6 snap-x pb-4"></div>
+            </div>
+
+            <div class="p-4 md:p-6 border-t border-gray-100 dark:border-gray-800 mt-2">
+                <h3 class="text-lg font-bold text-gray-800 dark:text-white mb-3">About this file</h3>
+                <p id="detail-desc" class="text-gray-600 dark:text-gray-300 text-sm md:text-base leading-relaxed whitespace-pre-line"></p>
+            </div>
+
+            <div class="p-4 md:p-6 border-t border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-lg font-bold text-gray-800 dark:text-white">Ratings & Reviews</h3>
+                </div>
+
+                <div class="bg-white dark:bg-gray-800 p-4 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 mb-6 relative">
+                    <h4 class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Rate this file</h4>
+                    <div class="flex text-2xl text-gray-300 dark:text-gray-600 mb-3 gap-1" id="star-rating-container">
+                        <button class="star-btn hover:text-yellow-400 focus:outline-none" data-val="1"><i class="fas fa-star"></i></button>
+                        <button class="star-btn hover:text-yellow-400 focus:outline-none" data-val="2"><i class="fas fa-star"></i></button>
+                        <button class="star-btn hover:text-yellow-400 focus:outline-none" data-val="3"><i class="fas fa-star"></i></button>
+                        <button class="star-btn hover:text-yellow-400 focus:outline-none" data-val="4"><i class="fas fa-star"></i></button>
+                        <button class="star-btn hover:text-yellow-400 focus:outline-none" data-val="5"><i class="fas fa-star"></i></button>
+                    </div>
+                    <textarea id="review-text" rows="2" class="w-full bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-3 text-sm text-gray-800 dark:text-white outline-none focus:ring-2 focus:ring-indigo-300 dark:focus:ring-indigo-500 resize-none transition-all" placeholder="Describe your experience (optional)..."></textarea>
+                    
+                    <div class="flex gap-2 mt-3">
+                        <button id="cancel-edit-btn" onclick="window.cancelEditReview()" class="hidden flex-1 bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 font-bold py-2 rounded-xl text-sm hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors">Cancel</button>
+                        <button id="submit-review-btn" class="flex-[2] bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300 font-bold py-2 rounded-xl text-sm hover:bg-indigo-200 dark:hover:bg-indigo-800 transition-colors">Submit Review</button>
+                    </div>
+                </div>
+
+                <div id="reviews-list" class="flex flex-col gap-4"></div>
+            </div>
+        </div>
+
+        <div class="fixed bottom-0 w-full bg-white dark:bg-gray-900 border-t dark:border-gray-800 p-4 shadow-[0_-10px_15px_-3px_rgba(0,0,0,0.1)] z-20">
+            <div id="detail-actions" class="max-w-4xl mx-auto flex gap-3"></div>
+        </div>
+    </div>
+
+    <!-- ========== IMAGE VIEWER ========== -->
+    <div id="image-viewer" class="fixed inset-0 bg-black/95 z-[100] hidden flex-col items-center justify-center">
+        <button onclick="window.closeImageViewer()" class="absolute top-6 right-6 text-white bg-white/20 hover:bg-white/40 rounded-full w-10 h-10 flex items-center justify-center transition-colors">
+            <i class="fas fa-times text-xl"></i>
+        </button>
+        <img id="image-viewer-img" src="" class="max-w-[95%] max-h-[85vh] object-contain rounded-lg shadow-2xl">
+    </div>
+
+    <!-- ========== PAYMENT MODAL ========== -->
+    <div id="payment-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[90] hidden p-4">
+        <div class="bg-white dark:bg-gray-800 rounded-3xl shadow-2xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-xl font-bold text-gray-800 dark:text-white">Unlock File</h3>
+                <button id="close-payment-modal" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-2xl">&times;</button>
+            </div>
+            
+            <div class="bg-indigo-50 dark:bg-indigo-900/30 p-4 rounded-xl mb-4">
+                <p class="text-sm text-gray-600 dark:text-gray-300">File: <span id="payment-file-title" class="font-bold text-indigo-600 dark:text-indigo-400">Loading...</span></p>
+                <p class="text-sm text-gray-600 dark:text-gray-300">Amount: <span id="payment-amount" class="font-bold text-green-600 dark:text-green-400">50 TK</span></p>
+            </div>
+            
+            <p class="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">Select Payment Number</p>
+            
+            <div id="payment-numbers-container" class="mb-4 max-h-60 overflow-y-auto">
+                <!-- Payment numbers loaded from localStorage -->
+            </div>
+            
+            <div class="bg-gray-50 dark:bg-gray-900 rounded-xl p-3 mb-3">
+                <p class="text-xs text-gray-500">Selected: <span id="selected-number-display" class="font-semibold text-indigo-600 dark:text-indigo-400">None</span></p>
+            </div>
+            
+            <div class="space-y-3">
+                <div>
+                    <label class="text-sm font-medium text-gray-700 dark:text-gray-300">Transaction ID</label>
+                    <input type="text" id="payment-trx-id" placeholder="Enter transaction ID" class="w-full mt-1 px-4 py-3 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+                </div>
+            </div>
+            
+            <div class="mt-4 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-xl p-3">
+                <p class="text-xs text-yellow-800 dark:text-yellow-300 flex items-start gap-2">
+                    <i class="fas fa-info-circle mt-0.5"></i>
+                    <span>Payment will be verified automatically. For any issues, contact <strong class="cursor-pointer hover:underline" onclick="window.openAdminSupport()">Admin Support</strong></span>
+                </p>
+            </div>
+            
+            <button id="confirm-payment-btn" class="w-full mt-4 py-3.5 bg-gradient-to-r from-green-500 to-teal-500 hover:from-green-600 hover:to-teal-600 text-white font-bold rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg">
+                <i class="fas fa-check"></i> Confirm Payment
+            </button>
+            
+            <p class="text-center text-xs text-gray-400 mt-3">Selected Method: <span id="selected-method-label" class="font-semibold text-indigo-600 dark:text-indigo-400">None</span></p>
+        </div>
+    </div>
+
+    <!-- ========== TOAST ========== -->
+    <div id="toast" class="fixed top-6 left-1/2 transform -translate-x-1/2 -translate-y-24 opacity-0 z-[70] transition-all duration-300">
+        <div class="bg-gray-800 dark:bg-gray-100 text-white dark:text-gray-900 py-3 px-6 rounded-full shadow-2xl flex items-center gap-3">
+            <i class="fas fa-info-circle text-indigo-400 dark:text-indigo-600"></i><span id="toast-message" class="text-sm font-medium"></span>
+        </div>
+    </div>
+
+    <!-- ========== BOTTOM NAV ========== -->
+    <nav class="fixed bottom-0 w-full bg-white dark:bg-gray-900 border-t dark:border-gray-800 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] z-40">
+        <div class="flex justify-around items-center h-16 max-w-md mx-auto">
+            <button onclick="window.switchTab('home')" id="nav-home" class="nav-btn flex flex-col items-center justify-center w-full h-full text-indigo-600 dark:text-indigo-400">
+                <i class="fas fa-home text-xl mb-1"></i>
+                <span class="text-[10px] font-semibold">Home</span>
+            </button>
+            <button onclick="window.switchTab('history')" id="nav-history" class="nav-btn flex flex-col items-center justify-center w-full h-full text-gray-400 dark:text-gray-500 hover:text-indigo-500 dark:hover:text-indigo-400 transition-colors">
+                <i class="fas fa-download text-xl mb-1"></i>
+                <span class="text-[10px] font-semibold">History</span>
+            </button>
+            <button onclick="window.openAdminSupport()" class="flex flex-col items-center justify-center w-full h-full text-yellow-500 hover:text-yellow-600 transition-colors">
+                <i class="fas fa-headset text-xl mb-1"></i>
+                <span class="text-[10px] font-semibold">Support</span>
+            </button>
+        </div>
+    </nav>
+
+</body>
+</html>
